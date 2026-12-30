@@ -22,6 +22,7 @@
 
 #include <utility>
 #include <unistd.h>
+#include <sys/mman.h>
 #include <vector>
 #include <string>
 #include <tuple>
