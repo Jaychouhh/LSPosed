@@ -49,7 +49,7 @@ namespace lspd {
     }
 
     Context::PreloadedDex::~PreloadedDex() {
-        if (*this) munmap(addr_, size_);
+        if (*this && owned_) munmap(addr_, size_);
     }
 
     void Context::InitArtHooker(JNIEnv *env, const lsplant::InitInfo &initInfo) {

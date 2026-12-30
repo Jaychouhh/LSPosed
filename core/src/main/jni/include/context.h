@@ -67,20 +67,28 @@ namespace lspd {
             PreloadedDex(int fd, std::size_t size);
 
             PreloadedDex &operator=(PreloadedDex &&other) {
-                addr_ = other.addr_;
-                size_ = other.size_;
-                other.addr_ = nullptr;
-                other.size_ = 0;
+                if (this != &other) {
+                    if (addr_ && size_ && owned_) {
+                        munmap(addr_, size_);
+                    }
+                    addr_ = other.addr_;
+                    size_ = other.size_;
+                    owned_ = other.owned_;
+                    other.addr_ = nullptr;
+                    other.size_ = 0;
+                    other.owned_ = false;
+                }
                 return *this;
             }
 
-            PreloadedDex(PreloadedDex &&other) : addr_(other.addr_), size_(other.size_) {
+            PreloadedDex(PreloadedDex &&other) : addr_(other.addr_), size_(other.size_), owned_(other.owned_) {
                 other.addr_ = nullptr;
                 other.size_ = 0;
+                other.owned_ = false;
             };
 
             // Use with caution!
-            PreloadedDex(void *addr, size_t size) : addr_(addr), size_(size) {};
+            PreloadedDex(void *addr, size_t size) : addr_(addr), size_(size), owned_(false) {};
 
             operator bool() const { return addr_ && size_; }
 
@@ -93,6 +101,7 @@ namespace lspd {
         private:
             void *addr_;
             std::size_t size_;
+            bool owned_ = true;
         };
 
         Context() {}
@@ -110,6 +119,13 @@ namespace lspd {
             jmethodID mid = lsplant::JNI_GetStaticMethodID(env, entry_class_, method_name, method_sig);
             if (mid) [[likely]] {
                 env->CallStaticVoidMethod(entry_class_, mid, lsplant::UnwrapScope(std::forward<Args>(args))...);
+                if (auto trace = lsplant::ClearException(env)) {
+                    lsplant::JUTFString trace_str(env, trace.get());
+                    __android_log_print(ANDROID_LOG_ERROR, LOG_TAG,
+                                        "Java entry '%.*s' threw:\n%s",
+                                        static_cast<int>(method_name.size()), method_name.data(),
+                                        trace_str ? trace_str.get() : "<unknown>");
+                }
             } else {
                 LOGE("method {} id is null", method_name);
             }

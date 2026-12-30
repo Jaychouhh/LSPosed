@@ -86,6 +86,18 @@ public final class XposedBridge {
             return;
         }
         try {
+            ClassLoader myCL = XposedBridge.class.getClassLoader();
+            assert myCL != null;
+            ClassLoader existingParent = myCL.getParent();
+            if (existingParent != null) {
+                try {
+                    existingParent.loadClass("xposed.dummy.XResourcesSuperClass");
+                    existingParent.loadClass("xposed.dummy.XTypedArraySuperClass");
+                    dummyClassLoader = existingParent;
+                    return;
+                } catch (ClassNotFoundException ignored) {
+                }
+            }
             Resources res = Resources.getSystem();
             Class<?> resClass = res.getClass();
             Class<?> taClass = TypedArray.class;
@@ -117,8 +129,6 @@ public final class XposedBridge {
             }
             ResourcesHook.makeInheritable(resClass);
             ResourcesHook.makeInheritable(taClass);
-            ClassLoader myCL = XposedBridge.class.getClassLoader();
-            assert myCL != null;
             dummyClassLoader = ResourcesHook.buildDummyClassLoader(myCL.getParent(), resClass.getName(), taClass.getName());
             dummyClassLoader.loadClass("xposed.dummy.XResourcesSuperClass");
             dummyClassLoader.loadClass("xposed.dummy.XTypedArraySuperClass");

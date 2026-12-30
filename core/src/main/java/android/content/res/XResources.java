@@ -95,7 +95,7 @@ public class XResources extends XResourcesSuperClass {
 	private static final WeakHashMap<XmlResourceParser, XMLInstanceDetails> sXmlInstanceDetails = new WeakHashMap<>();
 
 	private static final String EXTRA_XML_INSTANCE_DETAILS = "xmlInstanceDetails";
-	private static final ThreadLocal<LinkedList<MethodHookParam>> sIncludedLayouts = ThreadLocal.withInitial(() -> new LinkedList<>());
+	private static final ThreadLocal<LinkedList<MethodHookParam>> sIncludedLayouts = new ThreadLocal<>();
 
 	private static final HashMap<String, Long> sResDirLastModified = new HashMap<>();
 	private static final HashMap<String, String> sResDirPackageNames = new HashMap<>();
@@ -112,9 +112,23 @@ public class XResources extends XResourcesSuperClass {
 
 		if (resDir != null) {
 			synchronized (sReplacementsCacheMap) {
-				mReplacementsCache = sReplacementsCacheMap.computeIfAbsent(resDir, k -> new byte[128]);
+				byte[] cache = sReplacementsCacheMap.get(resDir);
+				if (cache == null) {
+					cache = new byte[128];
+					sReplacementsCacheMap.put(resDir, cache);
+				}
+				mReplacementsCache = cache;
 			}
 		}
+	}
+
+	private static LinkedList<MethodHookParam> includedLayouts() {
+		LinkedList<MethodHookParam> layouts = sIncludedLayouts.get();
+		if (layouts == null) {
+			layouts = new LinkedList<>();
+			sIncludedLayouts.set(layouts);
+		}
+		return layouts;
 	}
 
 	/** Dummy, will never be called (objects are transferred to this class only). */
@@ -240,12 +254,12 @@ public class XResources extends XResourcesSuperClass {
 		final XC_MethodHook parseIncludeHook = new XC_MethodHook() {
 			@Override
 			protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
-				sIncludedLayouts.get().push(param);
+				includedLayouts().push(param);
 			}
 
 			@Override
 			protected void afterHookedMethod(MethodHookParam param) throws Throwable {
-				sIncludedLayouts.get().pop();
+				includedLayouts().pop();
 
 				if (param.hasThrowable())
 					return;
@@ -982,7 +996,7 @@ public class XResources extends XResourcesSuperClass {
 								sXmlInstanceDetails.put(result, details);
 
 								// if we were called inside LayoutInflater.parseInclude, store the details for it
-								MethodHookParam top = sIncludedLayouts.get().peek();
+								MethodHookParam top = includedLayouts().peek();
 								if (top != null)
 									top.setObjectExtra(EXTRA_XML_INSTANCE_DETAILS, details);
 							}
